@@ -1,0 +1,696 @@
+
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TikTok Photo Splitter & Auto AI Color Grader Pro</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- JSZip & FileSaver -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        tiktokCyan: '#25F4EE',
+                        tiktokRed: '#FE2C55',
+                        goldAccent: '#FFD700',
+                        darkBg: '#0b0b0f',
+                        cardBg: '#14141d',
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'Hind Siliguri', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #0b0b0f;
+            color: #f3f4f6;
+            font-family: 'Inter', 'Hind Siliguri', sans-serif;
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(37, 244, 238, 0.07) 0px, transparent 50%),
+                radial-gradient(at 100% 100%, rgba(254, 44, 85, 0.07) 0px, transparent 50%);
+            min-height: 100vh;
+        }
+
+        .glass-panel {
+            background: rgba(20, 20, 29, 0.85);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .gold-glow {
+            box-shadow: 0 0 15px rgba(255, 215, 0, 0.3);
+        }
+
+        .gold-badge {
+            background: linear-gradient(135deg, #FFE259 0%, #FFA751 100%);
+            color: #000;
+            font-weight: 800;
+        }
+
+        input[type=range] {
+            accent-color: #25F4EE;
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f0f13;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #252533;
+            border-radius: 4px;
+        }
+
+        @keyframes toastSlideUp {
+            from { transform: translateY(100%); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .toast-animate {
+            animation: toastSlideUp 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+    </style>
+</head>
+<body class="flex flex-col min-h-screen selection:bg-tiktokCyan selection:text-black relative">
+
+    <!-- TASK GATE MODAL POPUP -->
+    <div id="taskModal" class="fixed inset-0 z-[100] bg-black/95 backdrop-blur-xl flex items-center justify-center p-4">
+        <div class="glass-panel max-w-md w-full p-6 sm:p-7 rounded-3xl border border-goldAccent/30 shadow-2xl space-y-5 text-center relative overflow-hidden">
+            <div class="absolute -top-12 -right-12 w-32 h-32 bg-goldAccent/10 rounded-full blur-2xl pointer-events-none"></div>
+
+            <div class="w-16 h-16 gold-badge rounded-2xl mx-auto flex items-center justify-center shadow-lg gold-glow">
+                <i class="fa-solid fa-crown text-2xl text-black"></i>
+            </div>
+            
+            <div class="space-y-1">
+                <h2 class="text-xl font-extrabold text-white tracking-wide">পাসপোর্ট আনলক গেইট</h2>
+                <p class="text-xs text-gray-400">নিচের সোশাল টাস্কগুলো সম্পন্ন করুন। প্রতিটিতে ৫ সেকেন্ড টাইমার অপেক্ষা করতে হবে।</p>
+            </div>
+
+            <div id="modalTaskList" class="space-y-2.5 text-left max-h-64 overflow-y-auto pr-1">
+                <div class="text-center py-6 text-gray-500 text-xs">
+                    <i class="fa-solid fa-circle-notch animate-spin text-tiktokCyan text-lg mb-2"></i>
+                    <p>এডমিন থেকে টাস্ক লোড হচ্ছে...</p>
+                </div>
+            </div>
+
+            <button id="unlockAppBtn" disabled class="w-full py-3.5 rounded-2xl font-bold text-xs bg-gray-800 text-gray-500 cursor-not-allowed transition duration-300">
+                অ্যাপে প্রবেশ করুন (Unlock App)
+            </button>
+        </div>
+    </div>
+
+    <!-- MAIN APP NAVIGATION HEADER -->
+    <header class="glass-panel sticky top-0 z-50 px-4 py-3 border-b border-gray-800/80">
+        <div class="max-w-6xl mx-auto flex justify-between items-center px-2">
+            
+            <div class="flex items-center space-x-3">
+                <div class="relative flex items-center justify-center w-10 h-10 rounded-xl bg-black border border-gray-700 overflow-hidden shadow-md">
+                    <span class="text-tiktokCyan font-bold text-xl absolute -translate-x-0.5 -translate-y-0.5">T</span>
+                    <span class="text-tiktokRed font-bold text-xl absolute translate-x-0.5 translate-y-0.5 opacity-80">T</span>
+                    <span class="text-white font-bold text-xl relative z-10"><i class="fa-scissors text-sm"></i></span>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold tracking-wide bg-clip-text text-transparent bg-gradient-to-r from-tiktokCyan via-white to-tiktokRed">
+                        TikTok Photo Splitter Pro
+                    </h1>
+                    <p class="text-[11px] text-gray-400">Ultra High-FPS AI Color Grader</p>
+                </div>
+            </div>
+
+            <!-- Auto-Generated VIP Profile Status -->
+            <div id="userProfileBar" class="flex items-center gap-2.5 bg-gray-900/90 border border-goldAccent/40 px-3 py-1.5 rounded-full shadow-md">
+                <div class="w-7 h-7 rounded-full gold-badge flex items-center justify-center text-xs font-bold text-black">
+                    <i class="fa-solid fa-user-astronaut"></i>
+                </div>
+                <div class="text-left hidden sm:block">
+                    <p id="userNameDisplay" class="text-[11px] font-bold text-white leading-none">VIP USER</p>
+                    <span class="text-[9px] gold-badge px-1.5 py-0.2 rounded font-extrabold uppercase">PRIME USER</span>
+                </div>
+            </div>
+
+        </div>
+    </header>
+
+    <!-- MAIN BODY -->
+    <main class="flex-grow max-w-6xl w-full mx-auto p-4 md:p-6 flex flex-col gap-6">
+        
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            
+            <!-- Controls Sidebar (5 Columns) -->
+            <div class="lg:col-span-5 flex flex-col gap-5">
+                
+                <!-- Upload Box -->
+                <div class="glass-panel p-6 rounded-2xl border-2 border-dashed border-gray-700 hover:border-tiktokCyan transition-all duration-300 text-center relative cursor-pointer group shadow-lg" id="dropzone">
+                    <input type="file" id="imageInput" accept="image/*" class="hidden">
+                    
+                    <div class="py-6 flex flex-col items-center justify-center space-y-3" id="uploadPrompt">
+                        <div class="w-16 h-16 rounded-2xl bg-gray-800/80 group-hover:bg-tiktokCyan/10 flex items-center justify-center transition-colors">
+                            <i class="fa-solid fa-cloud-arrow-up text-3xl text-tiktokCyan group-hover:scale-110 transition-transform"></i>
+                        </div>
+                        <div>
+                            <p class="font-bold text-white text-base">গ্যালারি থেকে ফটো সিলেক্ট করুন</p>
+                            <p class="text-xs text-gray-400 mt-1">অটোমেটিক কালার এক্সট্র্যাক্ট ও AI Boost হবে</p>
+                        </div>
+                    </div>
+
+                    <div id="fileInfo" class="hidden flex items-center justify-between bg-black/60 p-3 rounded-xl border border-gray-800">
+                        <div class="flex items-center space-x-3 overflow-hidden">
+                            <img id="thumbPreview" class="w-12 h-12 object-cover rounded-lg border border-gray-700" src="" alt="Thumbnail">
+                            <div class="text-left truncate">
+                                <p id="fileName" class="text-xs font-semibold text-white truncate">image.png</p>
+                                <p id="fileDimensions" class="text-[11px] text-gray-400">0 x 0 px</p>
+                            </div>
+                        </div>
+                        <button id="changeImageBtn" class="px-3 py-1.5 text-xs bg-gray-800 hover:bg-gray-700 text-gray-200 rounded-lg border border-gray-600">বদলান</button>
+                    </div>
+                </div>
+
+                <!-- Color Palette Display Box -->
+                <div id="paletteBox" class="glass-panel p-4 rounded-2xl border border-gray-800 hidden space-y-2">
+                    <h4 class="text-xs font-bold text-gray-300 flex items-center gap-2 uppercase tracking-wider">
+                        <i class="fa-solid fa-palette text-tiktokCyan"></i> ছবিতে শনাক্তকৃত প্রধান কালারসমূহ
+                    </h4>
+                    <div id="colorPaletteContainer" class="flex gap-2 pt-1">
+                        <!-- Dynamic Swatches -->
+                    </div>
+                </div>
+
+                <!-- Editing & FPS Controls -->
+                <div class="glass-panel p-5 rounded-2xl space-y-4 border border-gray-800">
+                    
+                    <div class="flex justify-between items-center border-b border-gray-800 pb-3">
+                        <h3 class="text-xs font-bold text-gray-200 flex items-center gap-2 uppercase tracking-wider">
+                            <i class="fa-solid fa-sliders text-tiktokCyan"></i> কালার গ্রেডিং কন্ট্রোল
+                        </h3>
+                        <!-- FPS Selector -->
+                        <div class="flex items-center gap-1.5 bg-black/60 px-2 py-1 rounded-lg border border-gray-700">
+                            <i class="fa-solid fa-bolt text-goldAccent text-[10px]"></i>
+                            <select id="fpsSelect" class="bg-transparent text-[11px] text-tiktokCyan font-mono font-bold focus:outline-none">
+                                <option value="20" class="bg-gray-900">20 FPS</option>
+                                <option value="30" class="bg-gray-900">30 FPS</option>
+                                <option value="50" class="bg-gray-900">50 FPS</option>
+                                <option value="70" class="bg-gray-900">70 FPS</option>
+                                <option value="120" class="bg-gray-900" selected>120 FPS</option>
+                                <option value="150" class="bg-gray-900">150 FPS</option>
+                                <option value="200" class="bg-gray-900">200 FPS</option>
+                                <option value="240" class="bg-gray-900">240 FPS (MAX)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="space-y-3">
+                        <div>
+                            <div class="flex justify-between text-xs text-gray-300 mb-1">
+                                <span>Brightness (উজ্জ্বলতা)</span>
+                                <span id="brightnessVal" class="text-tiktokCyan font-mono">105%</span>
+                            </div>
+                            <input type="range" id="brightnessSlider" min="50" max="150" value="105" class="w-full h-1.5 bg-gray-800 rounded-lg">
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs text-gray-300 mb-1">
+                                <span>Contrast (কনট্রাস্ট)</span>
+                                <span id="contrastVal" class="text-tiktokCyan font-mono">110%</span>
+                            </div>
+                            <input type="range" id="contrastSlider" min="50" max="150" value="110" class="w-full h-1.5 bg-gray-800 rounded-lg">
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs text-gray-300 mb-1">
+                                <span>Vibrance / Saturation (কালার পপ)</span>
+                                <span id="saturationVal" class="text-tiktokCyan font-mono">125%</span>
+                            </div>
+                            <input type="range" id="saturationSlider" min="50" max="220" value="125" class="w-full h-1.5 bg-gray-800 rounded-lg">
+                        </div>
+                    </div>
+
+                    <div class="pt-3 border-t border-gray-800/80 space-y-2">
+                        <div class="flex justify-between items-center text-xs">
+                            <label for="offsetSlider" class="text-gray-300">স্প্লিট ক্যাট পজিশন:</label>
+                            <span id="offsetVal" class="text-tiktokCyan font-mono font-bold">50%</span>
+                        </div>
+                        <input type="range" id="offsetSlider" min="20" max="80" value="50" class="w-full h-1.5 bg-gray-800 rounded-lg">
+                    </div>
+
+                    <button id="downloadZipBtn" disabled class="w-full py-3 px-4 rounded-xl font-bold text-xs bg-gray-800 text-gray-500 cursor-not-allowed flex items-center justify-center space-x-2 transition shadow-md">
+                        <i class="fa-solid fa-file-zipper text-sm"></i>
+                        <span>দুটো পার্ট একসাথে ডাউনলোড (ZIP)</span>
+                    </button>
+                </div>
+
+            </div>
+
+            <!-- Live Split Preview Area (7 Columns) -->
+            <div class="lg:col-span-7 flex flex-col gap-5">
+                <div class="glass-panel p-5 rounded-2xl flex flex-col min-h-[480px]">
+                    <div class="flex items-center justify-between mb-4 pb-2 border-b border-gray-800">
+                        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                            <i class="fa-solid fa-eye text-tiktokRed"></i> লাইভ স্প্লিট ও গ্রেডিং প্রিভিউ
+                        </h3>
+                        <span id="statusBadge" class="text-[11px] px-2.5 py-1 rounded-full bg-yellow-500/10 text-yellow-400 border border-yellow-500/20">ফটো আপলোডের অপেক্ষায়...</span>
+                    </div>
+
+                    <div class="flex-grow flex items-center justify-center p-3 bg-black/60 rounded-xl border border-gray-800 relative min-h-[340px]">
+                        <div id="emptyState" class="text-center space-y-3 text-gray-500">
+                            <i class="fa-solid fa-image text-4xl animate-pulse text-gray-600"></i>
+                            <p class="text-xs">ফটো আপলোড করলে এখানে বাম ও ডান স্লাইড লাইভ দেখাবে</p>
+                        </div>
+
+                        <div id="splitContainer" class="hidden w-full max-w-lg flex flex-col sm:flex-row gap-4 items-center justify-center">
+                            
+                            <!-- Left Half -->
+                            <div class="w-full sm:w-1/2 flex flex-col gap-2">
+                                <div class="relative rounded-xl overflow-hidden border-2 border-tiktokCyan/70 shadow-lg">
+                                    <img id="leftPreviewImg" class="w-full h-auto block max-h-[360px] mx-auto" src="" alt="Left Half">
+                                    <span class="absolute top-2 left-2 bg-tiktokCyan text-black text-[10px] font-bold px-2 py-0.5 rounded shadow">১ম স্লাইড (Left)</span>
+                                </div>
+                                <button id="downloadLeftBtn" class="w-full py-2.5 rounded-xl bg-tiktokCyan/10 hover:bg-tiktokCyan hover:text-black text-tiktokCyan text-xs font-bold border border-tiktokCyan/30 transition">
+                                    <i class="fa-solid fa-download mr-1"></i> বাম অংশ ডাউনলোড
+                                </button>
+                            </div>
+
+                            <!-- Right Half -->
+                            <div class="w-full sm:w-1/2 flex flex-col gap-2">
+                                <div class="relative rounded-xl overflow-hidden border-2 border-tiktokRed/70 shadow-lg">
+                                    <img id="rightPreviewImg" class="w-full h-auto block max-h-[360px] mx-auto" src="" alt="Right Half">
+                                    <span class="absolute top-2 left-2 bg-tiktokRed text-white text-[10px] font-bold px-2 py-0.5 rounded shadow">২য় স্লাইড (Right)</span>
+                                </div>
+                                <button id="downloadRightBtn" class="w-full py-2.5 rounded-xl bg-tiktokRed/10 hover:bg-tiktokRed hover:text-white text-tiktokRed text-xs font-bold border border-tiktokRed/30 transition">
+                                    <i class="fa-solid fa-download mr-1"></i> ডান অংশ ডাউনলোড
+                                </button>
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- HOW TO USE USER GUIDE SECTION -->
+        <section class="glass-panel p-6 rounded-3xl border border-gray-800 space-y-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-tiktokCyan/10 border border-tiktokCyan/30 flex items-center justify-center text-tiktokCyan text-lg font-bold">
+                    <i class="fa-solid fa-circle-info"></i>
+                </div>
+                <div>
+                    <h3 class="text-base font-bold text-white">অ্যাপটি কীভাবে ব্যবহার করবেন? (User Guide)</h3>
+                    <p class="text-xs text-gray-400">সহজ ৪টি ধাপে কটক বা ইনস্টাগ্রাম ক্যারোজেল ফটো তৈরি করুন</p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
+                <div class="bg-black/50 p-4 rounded-2xl border border-gray-800/80 flex flex-col justify-between">
+                    <div>
+                        <div class="w-7 h-7 bg-tiktokCyan text-black rounded-lg flex items-center justify-center font-extrabold text-xs mb-3">১</div>
+                        <h4 class="text-xs font-bold text-white mb-1">ফটো আপলোড করুন</h4>
+                        <p class="text-[11px] text-gray-400">আপলোড বক্সে ক্লিক করে আপনার কাঙ্ক্ষিত প্যানোরামা বা ওয়াইড ছবি সিলেক্ট করুন।</p>
+                    </div>
+                </div>
+
+                <div class="bg-black/50 p-4 rounded-2xl border border-gray-800/80 flex flex-col justify-between">
+                    <div>
+                        <div class="w-7 h-7 bg-tiktokRed text-white rounded-lg flex items-center justify-center font-extrabold text-xs mb-3">২</div>
+                        <h4 class="text-xs font-bold text-white mb-1">অটো AI গ্রেডিং & কালার</h4>
+                        <p class="text-[11px] text-gray-400">ফটো আপলোডের সাথেই AI স্বয়ংক্রিয়ভাবে কালার শনাক্ত করবে এবং লাইভ ফিল্টার অ্যাডজাস্ট করবে।</p>
+                    </div>
+                </div>
+
+                <div class="bg-black/50 p-4 rounded-2xl border border-gray-800/80 flex flex-col justify-between">
+                    <div>
+                        <div class="w-7 h-7 gold-badge text-black rounded-lg flex items-center justify-center font-extrabold text-xs mb-3">৩</div>
+                        <h4 class="text-xs font-bold text-white mb-1">স্প্লিট ও FPS কাস্টমাইজ</h4>
+                        <p class="text-[11px] text-gray-400">ক্যাট পজিশন স্লাইডার দিয়ে স্প্লিট লাইন ঠিক করুন এবং মনিটর অনুযায়ী FPS চুজ করুন।</p>
+                    </div>
+                </div>
+
+                <div class="bg-black/50 p-4 rounded-2xl border border-gray-800/80 flex flex-col justify-between">
+                    <div>
+                        <div class="w-7 h-7 bg-emerald-400 text-black rounded-lg flex items-center justify-center font-extrabold text-xs mb-3">৪</div>
+                        <h4 class="text-xs font-bold text-white mb-1">ডাউনলোড ও আপলোড</h4>
+                        <p class="text-[11px] text-gray-400">ZIP অথবা ১ম ও ২য় স্লাইড আলাদা ডাউনলোড করে কটক বা ইনস্টাগ্রামে পরপর পোস্ট দিন।</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- FLOATING TOAST CONTAINER FOR DOWNLOAD NOTIFICATIONS -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-[200] flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Invisible Canvases -->
+    <canvas id="leftCanvas" class="hidden"></canvas>
+    <canvas id="rightCanvas" class="hidden"></canvas>
+    <canvas id="colorScanCanvas" class="hidden"></canvas>
+
+    <script>
+        // Firebase Configuration
+        const firebaseConfig = {
+            apiKey: "AIzaSyDMG8J0GhJelfNiSgDJtMmOptJ2R66Z5f8",
+            authDomain: "riyad-dev-df259.firebaseapp.com",
+            databaseURL: "https://riyad-dev-df259-default-rtdb.firebaseio.com",
+            projectId: "riyad-dev-df259",
+            storageBucket: "riyad-dev-df259.firebasestorage.app",
+            messagingSenderId: "421192146123",
+            appId: "1:421192146123:web:0761d6a7225c02a098cf4e",
+            measurementId: "G-42PC0WC3H6"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        const platformIcons = {
+            tiktok: { icon: 'fa-brands fa-tiktok', color: 'text-cyan-400' },
+            youtube: { icon: 'fa-brands fa-youtube', color: 'text-red-500' },
+            telegram: { icon: 'fa-brands fa-telegram', color: 'text-sky-400' },
+            facebook: { icon: 'fa-brands fa-facebook', color: 'text-blue-500' },
+            instagram: { icon: 'fa-brands fa-instagram', color: 'text-pink-500' },
+            custom: { icon: 'fa-solid fa-link', color: 'text-emerald-400' }
+        };
+
+        // TOAST NOTIFICATION SYSTEM
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            
+            const isSuccess = type === 'success';
+            const bgClass = isSuccess ? 'bg-gray-900/95 border-emerald-500/50 text-emerald-400' : 'bg-gray-900/95 border-tiktokRed/50 text-tiktokRed';
+            const iconClass = isSuccess ? 'fa-circle-check text-emerald-400' : 'fa-triangle-exclamation text-tiktokRed';
+
+            toast.className = `toast-animate flex items-center gap-3 px-4 py-3 rounded-2xl border backdrop-blur-md shadow-2xl text-xs font-semibold ${bgClass} pointer-events-auto`;
+            toast.innerHTML = `
+                <i class="fa-solid ${iconClass} text-lg"></i>
+                <span class="text-white">${message}</span>
+            `;
+
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(100%)';
+                toast.style.transition = 'all 0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        // AUTO VIP USER GENERATOR
+        function initVIPAccount() {
+            let userId = localStorage.getItem('vip_user_id');
+            if (!userId) {
+                userId = 'VIP-' + Math.floor(1000 + Math.random() * 9000);
+                localStorage.setItem('vip_user_id', userId);
+            }
+            document.getElementById('userNameDisplay').textContent = userId;
+        }
+
+        // TASK LOCK SYSTEM
+        let completedTasks = {};
+        function initTaskGate() {
+            if (localStorage.getItem('appUnlocked_v3') === 'true') {
+                document.getElementById('taskModal').classList.add('hidden');
+            } else {
+                loadTasksFromFirebase();
+            }
+        }
+
+        function loadTasksFromFirebase() {
+            db.ref('tasks').once('value', (snapshot) => {
+                const modalTaskList = document.getElementById('modalTaskList');
+                modalTaskList.innerHTML = '';
+                const tasks = snapshot.val() || {};
+                const keys = Object.keys(tasks);
+
+                if (keys.length === 0) {
+                    document.getElementById('taskModal').classList.add('hidden');
+                    return;
+                }
+
+                keys.forEach((key) => {
+                    const item = tasks[key];
+                    const meta = platformIcons[item.platform] || platformIcons.custom;
+                    completedTasks[key] = false;
+
+                    const card = document.createElement('div');
+                    card.id = `task-row-${key}`;
+                    card.className = 'flex items-center justify-between p-3 bg-gray-900/90 rounded-2xl border border-gray-800';
+                    card.innerHTML = `
+                        <div class="flex items-center gap-3">
+                            <div class="w-9 h-9 rounded-xl bg-gray-800 flex items-center justify-center text-sm ${meta.color}">
+                                <i class="${meta.icon}"></i>
+                            </div>
+                            <span class="text-xs font-semibold text-white truncate max-w-[170px]">${item.title}</span>
+                        </div>
+                        <button onclick="executeTaskTimer('${key}', '${item.url}')" class="px-3.5 py-1.5 bg-tiktokCyan/20 text-tiktokCyan hover:bg-tiktokCyan hover:text-black rounded-xl text-xs font-bold transition">
+                            Visit & Subscribe
+                        </button>
+                    `;
+                    modalTaskList.appendChild(card);
+                });
+            });
+        }
+
+        window.executeTaskTimer = function(key, url) {
+            window.open(url, '_blank');
+            const row = document.getElementById(`task-row-${key}`);
+            const btn = row.querySelector('button');
+            let count = 5;
+            btn.disabled = true;
+
+            const timer = setInterval(() => {
+                btn.innerHTML = `<i class="fa-solid fa-spinner animate-spin"></i> ${count}s`;
+                count--;
+                if (count < 0) {
+                    clearInterval(timer);
+                    completedTasks[key] = true;
+                    btn.outerHTML = `<span class="text-emerald-400 text-xs font-bold"><i class="fa-solid fa-circle-check"></i> Verified</span>`;
+                    checkGateUnlockStatus();
+                }
+            }, 1000);
+        };
+
+        function checkGateUnlockStatus() {
+            const allDone = Object.values(completedTasks).every(v => v === true);
+            const unlockBtn = document.getElementById('unlockAppBtn');
+            if (allDone) {
+                unlockBtn.disabled = false;
+                unlockBtn.classList.remove('bg-gray-800', 'text-gray-500', 'cursor-not-allowed');
+                unlockBtn.classList.add('gold-badge', 'text-black', 'cursor-pointer', 'shadow-lg', 'gold-glow');
+            }
+        }
+
+        document.getElementById('unlockAppBtn').addEventListener('click', () => {
+            localStorage.setItem('appUnlocked_v3', 'true');
+            document.getElementById('taskModal').classList.add('hidden');
+            showToast("অভিনন্দন! অ্যাপটি সফলভাবে আনলক হয়েছে।");
+        });
+
+        // PHOTO PROCESSING & COLOR EXTRACTION
+        let originalImage = null;
+        let splitRatio = 0.50;
+        let selectedFPS = 120;
+        let renderTimeout = null;
+
+        const dropzone = document.getElementById('dropzone');
+        const imageInput = document.getElementById('imageInput');
+        const brightnessSlider = document.getElementById('brightnessSlider');
+        const contrastSlider = document.getElementById('contrastSlider');
+        const saturationSlider = document.getElementById('saturationSlider');
+        const offsetSlider = document.getElementById('offsetSlider');
+        const fpsSelect = document.getElementById('fpsSelect');
+
+        dropzone.addEventListener('click', () => imageInput.click());
+        imageInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) {
+                const file = e.target.files[0];
+                const reader = new FileReader();
+                reader.onload = (evt) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        originalImage = img;
+                        
+                        document.getElementById('uploadPrompt').classList.add('hidden');
+                        document.getElementById('fileInfo').classList.remove('hidden');
+                        document.getElementById('thumbPreview').src = evt.target.result;
+                        document.getElementById('fileName').textContent = file.name;
+                        document.getElementById('fileDimensions').textContent = `${img.width} x ${img.height} px`;
+
+                        document.getElementById('emptyState').classList.add('hidden');
+                        document.getElementById('splitContainer').classList.remove('hidden');
+
+                        // Extract palette and color boost
+                        extractColorPalette(img);
+                        requestFPSRender();
+
+                        const zipBtn = document.getElementById('downloadZipBtn');
+                        zipBtn.disabled = false;
+                        zipBtn.classList.remove('bg-gray-800', 'text-gray-500', 'cursor-not-allowed');
+                        zipBtn.classList.add('bg-gradient-to-r', 'from-tiktokCyan', 'to-tiktokRed', 'text-black', 'cursor-pointer');
+
+                        showToast("ফটো আপলোড ও AI কালার অ্যানালাইসিস সম্পন্ন!");
+                    };
+                    img.src = evt.target.result;
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        // Extract Top 5 Dominant Colors from Image
+        function extractColorPalette(img) {
+            const scanCanvas = document.getElementById('colorScanCanvas');
+            const ctx = scanCanvas.getContext('2d');
+            scanCanvas.width = 50;
+            scanCanvas.height = 50;
+
+            ctx.drawImage(img, 0, 0, 50, 50);
+            const data = ctx.getImageData(0, 0, 50, 50).data;
+
+            let colorCounts = {};
+            for (let i = 0; i < data.length; i += 16) {
+                const r = Math.round(data[i] / 30) * 30;
+                const g = Math.round(data[i+1] / 30) * 30;
+                const b = Math.round(data[i+2] / 30) * 30;
+                const rgb = `rgb(${r},${g},${b})`;
+                colorCounts[rgb] = (colorCounts[rgb] || 0) + 1;
+            }
+
+            const sortedColors = Object.keys(colorCounts).sort((a,b) => colorCounts[b] - colorCounts[a]).slice(0, 5);
+            
+            const paletteContainer = document.getElementById('colorPaletteContainer');
+            paletteContainer.innerHTML = '';
+
+            sortedColors.forEach(rgb => {
+                const swatch = document.createElement('div');
+                swatch.className = 'flex-1 h-8 rounded-lg border border-white/20 shadow-md transition transform hover:scale-105';
+                swatch.style.backgroundColor = rgb;
+                swatch.title = rgb;
+                paletteContainer.appendChild(swatch);
+            });
+
+            document.getElementById('paletteBox').classList.remove('hidden');
+        }
+
+        // FPS Control Listener
+        fpsSelect.addEventListener('change', (e) => {
+            selectedFPS = parseInt(e.target.value, 10);
+            requestFPSRender();
+        });
+
+        [brightnessSlider, contrastSlider, saturationSlider, offsetSlider].forEach(slider => {
+            slider.addEventListener('input', () => {
+                document.getElementById('brightnessVal').textContent = `${brightnessSlider.value}%`;
+                document.getElementById('contrastVal').textContent = `${contrastSlider.value}%`;
+                document.getElementById('saturationVal').textContent = `${saturationSlider.value}%`;
+                document.getElementById('offsetVal').textContent = `${offsetSlider.value}%`;
+                splitRatio = parseInt(offsetSlider.value, 10) / 100;
+                requestFPSRender();
+            });
+        });
+
+        function requestFPSRender() {
+            if (!originalImage) return;
+            if (renderTimeout) clearTimeout(renderTimeout);
+
+            const interval = 1000 / selectedFPS;
+            renderTimeout = setTimeout(() => {
+                requestAnimationFrame(processImageSplit);
+            }, interval);
+        }
+
+        function processImageSplit() {
+            if (!originalImage) return;
+
+            const fullWidth = originalImage.width;
+            const fullHeight = originalImage.height;
+            const splitPoint = Math.floor(fullWidth * splitRatio);
+
+            const leftCanvas = document.getElementById('leftCanvas');
+            const rightCanvas = document.getElementById('rightCanvas');
+
+            leftCanvas.width = splitPoint;
+            leftCanvas.height = fullHeight;
+            rightCanvas.width = fullWidth - splitPoint;
+            rightCanvas.height = fullHeight;
+
+            const leftCtx = leftCanvas.getContext('2d');
+            const rightCtx = rightCanvas.getContext('2d');
+
+            const filterStr = `brightness(${brightnessSlider.value}%) contrast(${contrastSlider.value}%) saturate(${saturationSlider.value}%)`;
+
+            leftCtx.filter = filterStr;
+            rightCtx.filter = filterStr;
+
+            leftCtx.drawImage(originalImage, 0, 0, splitPoint, fullHeight, 0, 0, splitPoint, fullHeight);
+            rightCtx.drawImage(originalImage, splitPoint, 0, fullWidth - splitPoint, fullHeight, 0, 0, fullWidth - splitPoint, fullHeight);
+
+            document.getElementById('leftPreviewImg').src = leftCanvas.toDataURL('image/png');
+            document.getElementById('rightPreviewImg').src = rightCanvas.toDataURL('image/png');
+
+            const badge = document.getElementById('statusBadge');
+            badge.textContent = `প্রসেসড (${selectedFPS} FPS)`;
+            badge.className = 'text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20';
+        }
+
+        document.getElementById('downloadLeftBtn').addEventListener('click', () => {
+            downloadCanvas(document.getElementById('leftCanvas'), '1_LEFT_split.png');
+            showToast("১ম স্লাইড (বাম অংশ) ডাউনলোড হয়েছে!");
+        });
+
+        document.getElementById('downloadRightBtn').addEventListener('click', () => {
+            downloadCanvas(document.getElementById('rightCanvas'), '2_RIGHT_split.png');
+            showToast("২য় স্লাইড (ডান অংশ) ডাউনলোড হয়েছে!");
+        });
+
+        document.getElementById('downloadZipBtn').addEventListener('click', () => {
+            showToast("ZIP ফাইল তৈরি করা হচ্ছে, অনুগ্রহ করে অপেক্ষা করুন...");
+            const zip = new JSZip();
+            const folder = zip.folder("tiktok_split_photos");
+            const leftData = document.getElementById('leftCanvas').toDataURL('image/png').split(',')[1];
+            const rightData = document.getElementById('rightCanvas').toDataURL('image/png').split(',')[1];
+
+            folder.file("1_LEFT_photo.png", leftData, {base64: true});
+            folder.file("2_RIGHT_photo.png", rightData, {base64: true});
+
+            zip.generateAsync({type:"blob"}).then(content => {
+                saveAs(content, "tiktok_split_carousel.zip");
+                showToast("দুটো পার্ট সহ ZIP ফাইল সফলভাবে ডাউনলোড হয়েছে!");
+            });
+        });
+
+        function downloadCanvas(canvas, name) {
+            const a = document.createElement('a');
+            a.download = name;
+            a.href = canvas.toDataURL('image/png');
+            a.click();
+        }
+
+        // Initialize App
+        window.addEventListener('DOMContentLoaded', () => {
+            initVIPAccount();
+            initTaskGate();
+        });
+    </script>
+</body>
+</html>
+```
